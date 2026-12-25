@@ -1,0 +1,40 @@
+// Sounds are made in code (no audio files). Vibration: Android uses the motor, iPhone tries the system switch tap.
+import { get } from './store.js';
+let ctx;
+export function unlock() {
+  try {
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== 'running') ctx.resume();
+  } catch { /* no audio */ }
+}
+function tone(freq, dur = .1, when = 0, type = 'sine', to = freq) {
+  const vol = get().sound / 100;
+  if (!ctx || !vol) return;
+  const t = ctx.currentTime + when, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.3 * vol, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + .02);
+}
+export const sfx = {
+  grab: () => tone(420, .06, 0, 'sine', 620),
+  catch: () => { tone(660, .09, 0, 'triangle'); tone(990, .12, .06, 'triangle'); },
+  miss: () => tone(220, .35, 0, 'sawtooth', 70),
+  boing: () => tone(180, .2, 0, 'sine', 520),
+  power: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .12, i * .06, 'square')),
+  level: () => [523, 784, 1047, 1319].forEach((f, i) => tone(f, .2, i * .09, 'triangle')),
+  over: () => [392, 330, 262].forEach((f, i) => tone(f, .25, i * .16, 'triangle')),
+  click: () => tone(500, .05, 0, 'triangle', 700),
+};
+
+let label;
+export function haptic(kind = 'tap') {
+  if (!get().haptics) return;
+  if (navigator.vibrate) { try { navigator.vibrate({ tap: 10, catch: 18, miss: [40, 60, 40] }[kind] || 10); } catch { /* ignored */ } return; }
+  if (!label) {
+    label = document.createElement('label');
+    label.style.cssText = 'position:fixed;left:-99px;opacity:0;pointer-events:none';
+    label.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    document.body.append(label);
+  }
+  label.click();
+}

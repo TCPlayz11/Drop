@@ -1,0 +1,164 @@
+import { THEMES, themeById, drawItem, drawBucket, heartPath } from './themes.js';
+import * as store from './store.js';
+import * as game from './game.js';
+import { sfx, haptic, unlock } from './fx.js';
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+function paint(canvas, fn) {
+  const dpr = Math.min(devicePixelRatio || 1, 3);
+  const w = +canvas.dataset.w, h = +canvas.dataset.h;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  const c = canvas.getContext('2d'); c.scale(dpr, dpr);
+  fn(c, w, h);
+}
+
+let screen = 'home';
+function show(name) {
+  screen = name;
+  $$('.screen').forEach((el) => { el.hidden = el.id !== name; });
+  render();
+  if (name === 'themes') $(`[data-level="${store.levelInfo().level}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+function render() {
+  const s = store.get(), info = store.levelInfo(), t = themeById(s.theme);
+  document.documentElement.style.setProperty('--theme-top', t.top);
+  document.documentElement.style.setProperty('--theme-bottom', t.bottom);
+  $('meta[name="theme-color"]').content = t.top;
+
+  $$('[data-level-num]').forEach((e) => { e.textContent = info.level; });
+  $('#xp-fill').style.width = `${info.pct * 100}%`;
+  $('#xp-text').textContent = info.need ? `${info.into}/${info.need}` : 'MAX';
+  $('#best').textContent = s.best;
+  $('#stars').textContent = s.prestige ? '★' + s.prestige : '';
+
+  paint($('#play-art'), (c) => { drawItem(c, t.id, 40, 80, 27, -.3); drawItem(c, t.id, 88, 40, 19, .4); drawItem(c, t.id, 112, 98, 13, 1); });
+  paint($('#theme-art'), (c, w, h) => drawItem(c, t.id, w / 2, h / 2, 34));
+  $('#theme-name').textContent = t.name;
+  paint($('#home-bucket'), (c, w) => { drawItem(c, t.id, w / 2 + 6, 24, 18, -.4); drawBucket(c, w / 2, 72, 124, t.id, s.prestige); });
+
+  if (screen === 'themes') renderThemes();
+  if (screen === 'stats') {
+    const rows = [['Best score', s.best], ['Total caught', s.caught], ['Games played', s.games], ['Power-ups used', s.powerups], ['Level', info.level], ['Prestige', s.prestige], ['Themes unlocked', `${store.unlockedLevel()}/${THEMES.length}`]];
+    $('#stat-list').innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
+  }
+  if (screen === 'settings') {
+    $('#sound').value = s.sound;
+    $('#sound').style.setProperty('--v', s.sound + '%');
+    $('#haptics').setAttribute('aria-checked', s.haptics);
+    $$('[data-side]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.side === s.side));
+  }
+}
+
+function renderThemes() {
+  const s = store.get(), info = store.levelInfo(), open = store.unlockedLevel();
+  $('#tower').innerHTML = THEMES.map((t) => {
+    const got = t.level <= open, on = s.theme === t.id;
+    return `<li class="floor ${got ? 'got' : 'locked'} ${on ? 'on' : ''}" data-level="${t.level}" style="--a:${t.top};--b:${t.bottom}">
+      <span class="node">${t.level}</span>
+      <button type="button" class="card" data-theme="${t.id}" ${got ? '' : 'disabled'}>
+        <canvas data-w="62" data-h="62"></canvas>
+        <span class="name">${t.name}</span>
+        <span class="tag">${on ? 'Equipped' : got ? 'Equip' : 'Level ' + t.level}</span>
+      </button></li>`;
+  }).join('');
+  THEMES.forEach((t, n) => paint($$('#tower canvas')[n], (c) => drawItem(c, t.id, 31, 31, 23)));
+  const p = $('#prestige');
+  p.disabled = info.level < store.MAX_LEVEL;
+  p.textContent = p.disabled ? `Prestige at level ${store.MAX_LEVEL}` : 'Prestige!';
+}
+
+/* ---------- game screens ---------- */
+function hud() {
+  const g = game.state();
+  if (!g) return;
+  $('#score').textContent = g.score;
+  $$('#lives canvas').forEach((cv, n) => paint(cv, (c) => {
+    c.translate(15, 15); heartPath(c, 11);
+    c.fillStyle = n < g.lives ? '#ff3b6b' : 'rgba(21,19,43,.35)'; c.fill();
+    c.lineWidth = 3; c.strokeStyle = '#15132b'; c.stroke();
+  }));
+}
+
+let chips = '';
+function effects(active) {
+  const html = Object.entries(active).map(([k, v]) => `<span class="chip" style="background:${game.POWERS[k].color}">${game.POWERS[k].name} ${Math.ceil(v)}</span>`).join('');
+  if (html !== chips) $('#effects').innerHTML = chips = html;
+}
+
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+}
+
+function play() {
+  unlock();
+  game.start();
+  $$('.screen').forEach((el) => { el.hidden = true; });
+  screen = 'game';
+  $('#hud').hidden = false; $('#pause-menu').hidden = true; $('#over').hidden = true;
+  $('#hud').dataset.side = store.get().side;
+  hud();
+}
+function quit() {
+  game.stop();
+  $('#hud').hidden = true; $('#pause-menu').hidden = true; $('#over').hidden = true;
+  show('home');
+}
+function pause() {
+  if (!game.running()) return;
+  game.pause(true);
+  $('#pause-menu').hidden = false;
+}
+
+game.listen((type, v) => {
+  if (type === 'hud') hud();
+  if (type === 'effects') effects(v);
+  if (type === 'level') {
+    const t = THEMES[v - 1];
+    toast(store.get().prestige ? `Level ${v}!` : `Level ${v}! ${t.name} unlocked`);
+  }
+  if (type === 'over') {
+    const info = store.levelInfo();
+    $('#final').textContent = v.score;
+    $('#record').hidden = !v.record;
+    $('#over-level').textContent = info.need ? `Level ${info.level} · ${info.need - info.into} to level ${info.level + 1}` : 'Level 25 · ready to prestige';
+    $('#over-fill').style.width = `${info.pct * 100}%`;
+    $('#over').hidden = false;
+  }
+});
+
+/* ---------- buttons ---------- */
+let armed = null;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  unlock(); sfx.click(); haptic('tap');
+  const d = b.dataset;
+  if (d.go) show(d.go);
+  if (d.act === 'play') play();
+  if (d.act === 'pause') pause();
+  if (d.act === 'resume') { $('#pause-menu').hidden = true; game.pause(false); }
+  if (d.act === 'quit') quit();
+  if (d.theme) { store.set({ theme: d.theme }); const y = $('#tower').scrollTop; render(); $('#tower').scrollTop = y; }
+  if (d.side) { store.set({ side: d.side }); render(); }
+  if (b.id === 'haptics') { store.set({ haptics: !store.get().haptics }); render(); }
+  if (b.id === 'prestige' && store.prestige()) { sfx.level(); toast('Prestige! Your bucket is gold now'); render(); }
+  if (b.id === 'wipe') {
+    if (armed) { clearTimeout(armed); armed = null; store.reset(); b.textContent = 'Delete progress'; toast('Progress deleted'); render(); }
+    else { b.textContent = 'Tap again to delete'; armed = setTimeout(() => { armed = null; b.textContent = 'Delete progress'; }, 3000); }
+  }
+});
+$('#sound').addEventListener('input', (e) => { store.set({ sound: +e.target.value }); e.target.style.setProperty('--v', e.target.value + '%'); });
+$('#sound').addEventListener('change', () => { unlock(); sfx.catch(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+document.fonts.ready.then(render);
+show('home');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Drop</title>
+<meta name="theme-color" content="#3552d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Drop">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="safe"></div>
+
+<main class="screen" id="home">
+  <div class="top">
+    <div class="pill level"><span class="lv" data-level-num>1</span><span class="bar"><i id="xp-fill"></i><em id="xp-text"></em></span><b id="stars"></b></div>
+    <div class="pill">BEST <span id="best">0</span></div>
+  </div>
+  <h1 class="logo" aria-label="Drop"><span>D</span><span>R</span><span>O</span><span>P</span></h1>
+  <button type="button" class="tile play" data-act="play"><span class="big">PLAY</span><canvas id="play-art" data-w="134" data-h="124"></canvas></button>
+  <div class="grid">
+    <button type="button" class="tile themes" data-go="themes"><span class="label">THEMES</span><canvas id="theme-art" data-w="90" data-h="80"></canvas><small id="theme-name"></small></button>
+    <button type="button" class="tile stats" data-go="stats"><span class="label">STATS</span></button>
+    <button type="button" class="tile settings" data-go="settings"><span class="label">SETTINGS</span></button>
+  </div>
+  <canvas id="home-bucket" data-w="180" data-h="186"></canvas>
+</main>
+
+<main class="screen sub" id="themes" hidden>
+  <h2 class="banner">THEMES</h2>
+  <p class="hint">Level <span data-level-num>1</span> · catch more to climb the tower</p>
+  <ol class="panel tower" id="tower"></ol>
+  <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button><button type="button" class="btn gold" id="prestige">Prestige</button></div>
+</main>
+
+<main class="screen sub" id="stats" hidden>
+  <h2 class="banner">STATS</h2>
+  <div class="panel"><ul class="stat-list" id="stat-list"></ul></div>
+  <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
+</main>
+
+<main class="screen sub" id="settings" hidden>
+  <h2 class="banner">SETTINGS</h2>
+  <div class="panel">
+    <h3>Sound</h3>
+    <input type="range" id="sound" min="0" max="100" aria-label="Sound volume">
+    <div class="row"><h3>Vibration</h3><button type="button" class="switch" id="haptics" role="switch" aria-label="Vibration"></button></div>
+    <p class="fine">Some iPhones don't let web apps vibrate.</p>
+    <h3>Bucket side</h3>
+    <div class="seg"><button type="button" data-side="left">Top left</button><button type="button" data-side="right">Top right</button></div>
+    <h3>How to play</h3>
+    <p class="fine">Drag or flick what's falling into your bucket. Tap the round power-ups. Miss 3 and it's over.</p>
+    <button type="button" class="btn small" id="wipe">Delete progress</button>
+  </div>
+  <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
+</main>
+
+<div id="hud" hidden>
+  <button type="button" class="pause" data-act="pause" aria-label="Pause"></button>
+  <div id="score">0</div>
+  <div id="lives"><canvas data-w="30" data-h="30"></canvas><canvas data-w="30" data-h="30"></canvas><canvas data-w="30" data-h="30"></canvas></div>
+  <div id="effects"></div>
+</div>
+
+<div class="modal" id="pause-menu" hidden><div class="box">
+  <h2>PAUSED</h2>
+  <button type="button" class="btn green" data-act="resume">Keep playing</button>
+  <button type="button" class="btn" data-act="quit">Quit</button>
+</div></div>
+
+<div class="modal" id="over" hidden><div class="box">
+  <h2>GAME OVER</h2>
+  <div class="final" id="final">0</div>
+  <div class="record" id="record">NEW BEST!</div>
+  <span class="bar wide"><i id="over-fill"></i></span>
+  <p class="fine" id="over-level"></p>
+  <button type="button" class="btn green" data-act="play">Play again</button>
+  <button type="button" class="btn" data-act="quit">Home</button>
+</div></div>
+
+<div id="toast" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
