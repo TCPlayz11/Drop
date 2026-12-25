@@ -36,7 +36,7 @@
 <main class="screen sub" id="themes" hidden>
   <h2 class="banner">THEMES</h2>
   <p class="hint">Level <span data-level-num>1</span> · catch more to climb the tower</p>
-  <ol class="panel tower" id="tower"></ol>
+  <ol class="tower fade" id="tower"></ol>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button><button type="button" class="btn gold" id="prestige">Prestige</button></div>
 </main>
 
@@ -44,18 +44,23 @@
   <h2 class="banner">SHOP</h2>
   <div class="top"><p class="hint">Score 20+ in a run to earn coins</p><div class="pill"><i class="coin"></i><span data-coins>0</span></div></div>
   <ul id="shop-list"></ul>
+  <div id="dots" aria-hidden="true"></div>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
 </main>
 
 <main class="screen sub" id="stats" hidden>
   <h2 class="banner">STATS</h2>
-  <div class="panel"><ul class="stat-list" id="stat-list"></ul></div>
+  <div class="panel"><div class="fade"><ul class="stat-list" id="stat-list"></ul></div></div>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
 </main>
 
 <main class="screen sub" id="settings" hidden>
   <h2 class="banner">SETTINGS</h2>
-  <div class="panel">
+  <div class="panel"><div class="fade">
+    <h3>Account <span id="who"></span></h3>
+    <p class="fine" id="where"></p>
+    <input type="text" id="code" class="field" placeholder="Backup code" aria-label="Backup code" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="pair"><button type="button" class="btn small" id="copy-code">Copy code</button><button type="button" class="btn small" id="restore">Restore</button><button type="button" class="btn small" id="signout">Sign out</button></div>
     <h3>Sound</h3>
     <input type="range" id="sound" min="0" max="100" aria-label="Sound volume">
     <div class="row"><h3>Vibration</h3><button type="button" class="switch" id="haptics" role="switch" aria-label="Vibration"></button></div>
@@ -65,10 +70,30 @@
     <h3>How to play</h3>
     <p class="fine">Drag or flick what's falling into your bucket. Tap falling power-ups to save them, then use the side buttons. Miss 3 and it's over.</p>
     <button type="button" class="btn small" id="wipe">Delete progress</button>
-    <p class="fine">Drop V3</p>
-  </div>
+    <button type="button" class="btn small" id="news-open">Change log</button>
+    <p class="fine">Drop V4</p>
+  </div></div>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
 </main>
+
+<main class="screen" id="auth" hidden>
+  <h1 class="logo" aria-label="Drop"><span>D</span><span>R</span><span>O</span><span>P</span></h1>
+  <form class="box" id="auth-form">
+    <h3 id="auth-title">CREATE ACCOUNT</h3>
+    <input class="field" id="handle" name="username" placeholder="Handle" aria-label="Handle" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="17">
+    <input class="field" id="password" name="password" type="password" placeholder="Password" aria-label="Password">
+    <p class="error" id="auth-error" role="alert"></p>
+    <button type="submit" class="btn green" id="auth-go">Create account</button>
+    <button type="button" class="link" id="auth-swap">I already have one</button>
+    <p class="fine" id="auth-note"></p>
+  </form>
+</main>
+
+<div class="modal" id="news" hidden><div class="box">
+  <h2 id="news-title">WHAT'S NEW</h2>
+  <div class="fade news-list" id="news-list"></div>
+  <button type="button" class="btn green" id="news-close">Let's go</button>
+</div></div>
 
 <div id="hud" hidden>
   <button type="button" class="pause" data-act="pause" aria-label="Pause"></button>

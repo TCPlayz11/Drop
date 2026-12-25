@@ -6,12 +6,18 @@ const fresh = () => ({ xp: 0, best: 0, caught: 0, games: 0, powerups: 0, prestig
   owned: ['tramp', 'slow', 'magnet', 'heart'], inv: { tramp: 1, slow: 1, magnet: 1, heart: 1 }, cap: {} });
 
 let data = fresh();
-try { data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode */ }
+export let returning = false;   // had progress from before this opening
+try { const raw = localStorage.getItem(KEY); returning = !!raw; data = { ...data, ...JSON.parse(raw || '{}') }; } catch { /* private mode */ }
 
 export const get = () => data;
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage off */ } }
+const listeners = [];
+export const onSave = (fn) => listeners.push(fn);
+const write = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* storage off */ } };
+export function save() { data.updatedAt = Date.now(); write(); listeners.forEach((fn) => fn()); }
+// Swap in a whole save (cloud or backup code).
+export function replace(next) { data = { ...fresh(), ...next }; write(); }
 export function set(patch) { Object.assign(data, patch); save(); }
-export function reset() { data = fresh(); save(); }
+export function reset(quiet) { data = { ...fresh(), seen: data.seen }; if (quiet) write(); else save(); }
 
 // XP needed to go from level L to L+1 is 20, 30, 40 ... (3,240 catches to reach 25).
 export function levelInfo(xp = data.xp) {

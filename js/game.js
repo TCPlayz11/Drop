@@ -215,8 +215,11 @@ function background(dt) {
   c.globalAlpha = g ? .12 : .2;
   for (const d of drift) {
     d.y += d.v * dt; d.rot += dt * .25;
-    if (d.y > 1.08) d.y = -.08;
-    drawItem(c, t.id, d.x * W, d.y * H, d.s, d.rot);
+    if (d.y > 1.02) d.y = -.05;
+    // Fade in at the top and melt away into the bottom, so nothing hits an edge.
+    const y = d.y * H, soft = Math.max(0, Math.min(1, y / (H * .12), (H - y) / (H * .25)));
+    c.globalAlpha = (g ? .12 : .2) * soft;
+    drawItem(c, t.id, d.x * W, y, d.s, d.rot);
   }
   c.globalAlpha = 1;
 }
@@ -258,7 +261,11 @@ function frame(now) {
     if (g.effects.tramp) trampoline();
     for (const i of g.items) {
       if (i.power) badge(i);
-      else drawItem(c, s.theme, i.x, i.y, i.held !== null ? i.r * 1.15 : i.r, i.rot);
+      else {
+        if (i.held === null && !g.effects.tramp) c.globalAlpha = Math.max(0, Math.min(1, (H - i.y) / (H * .11)));
+        drawItem(c, s.theme, i.x, i.y, i.held !== null ? i.r * 1.15 : i.r, i.rot);
+        c.globalAlpha = 1;
+      }
     }
     for (const p of [...g.pops]) {
       if (!g.paused) p.t += dt;

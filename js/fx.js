@@ -40,7 +40,7 @@ export const armTap = (v) => { armed = v; };   // the game asks for a buzz on th
 export function setupTapHaptics() {
   if (!isIOS) return;
   const overlay = (button) => {
-    if (button.querySelector(':scope > .hap')) return;
+    if (button.type === 'submit' || button.querySelector(':scope > .hap')) return;
     const label = document.createElement('label');
     label.className = 'hap'; label.setAttribute('aria-hidden', 'true');
     label.innerHTML = '<input type="checkbox" switch tabindex="-1">';

@@ -1,6 +1,8 @@
 import { THEMES, themeById, drawItem, drawBucket, heartPath } from './themes.js';
 import * as store from './store.js';
 import * as game from './game.js';
+import * as acct from './account.js';
+import { LOG, VERSION } from './changelog.js';
 import { POWERS, icon } from './powers.js';
 import { sfx, haptic, unlock, setupTapHaptics } from './fx.js';
 
@@ -44,6 +46,11 @@ function render() {
 
   if (screen === 'themes') renderThemes();
   if (screen === 'shop') renderShop();
+  if (screen === 'settings') {
+    const a = acct.account();
+    $('#who').textContent = a ? '@' + a.handle : '';
+    $('#where').textContent = acct.CLOUD ? 'Saved online.' : 'Saved on this phone only. Cloud saving is not set up yet, so keep a backup code somewhere safe.';
+  }
   if (screen === 'stats') {
     const rows = [['Best score', s.best], ['Total caught', s.caught], ['Games played', s.games], ['Power-ups used', s.powerups], ['Level', info.level], ['Prestige', s.prestige], ['Themes unlocked', `${store.unlockedLevel()}/${THEMES.length}`]];
     $('#stat-list').innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
@@ -82,8 +89,35 @@ function paintPower(canvas, id) {
   });
 }
 
+// Swipe shop: the middle card is sharp, the ones beside it shrink and blur.
+let slide = 0, ticking = false;
+const cards = () => $$('#shop-list .item');
+function focusCards() {
+  ticking = false;
+  const list = $('#shop-list'), mid = list.scrollLeft + list.clientWidth / 2;
+  let near = 1e9;
+  cards().forEach((el, n) => {
+    const off = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid), d = Math.min(1, off / el.offsetWidth);
+    el.style.transform = `scale(${1 - d * .18})`;
+    el.style.filter = d > .02 ? `blur(${(d * 3).toFixed(1)}px)` : 'none';
+    el.style.opacity = 1 - d * .3;
+    if (off < near) { near = off; slide = n; }
+  });
+  cards().forEach((el, n) => el.classList.toggle('active', n === slide));
+  $$('#dots i').forEach((el, n) => el.classList.toggle('on', n === slide));
+}
+function goTo(n, behavior = 'smooth') {
+  const list = $('#shop-list'), el = cards()[n];
+  if (el) list.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - list.clientWidth / 2, behavior });
+}
+$('#shop-list').addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(focusCards); } }, { passive: true });
+$('#shop-list').addEventListener('click', (e) => {
+  const el = e.target.closest('.item');
+  if (el && !el.classList.contains('active')) goTo(cards().indexOf(el));
+});
+
 function renderShop() {
-  const s = store.get();
+  const s = store.get(), keep = slide;
   $('#shop-list').innerHTML = Object.entries(POWERS).map(([id, p]) => {
     const got = store.owns(id), up = store.upgradePrice(id);
     const main = !got ? `<button type="button" class="buy" data-buy="${id}" ${s.coins < p.price ? 'disabled' : ''}>Unlock · ${p.price}<i class="coin"></i></button>`
@@ -91,12 +125,15 @@ function renderShop() {
       : `<button type="button" class="buy" data-up="${id}" ${s.coins < up ? 'disabled' : ''}>Hold ${store.cap(id) + 1} · ${up}<i class="coin"></i></button>`;
     const have = store.count(id), max = store.cap(id);
     const pips = Array.from({ length: max }, (_, n) => `<i class="${n < have ? 'full' : ''}"></i>`).join('');
-    return `<li class="item ${got ? '' : 'new'}" style="--c:${p.color}"><canvas data-power="${id}" data-w="92" data-h="92"></canvas>
+    return `<li class="item ${got ? '' : 'new'}" style="--c:${p.color}"><canvas data-power="${id}" data-w="128" data-h="128"></canvas>
       <b>${p.name}</b><p>${p.info}</p>
       ${got ? `<span class="pips" aria-label="You have ${have} of ${max}">${pips}</span>` : '<span class="lock">Locked</span>'}
       <div class="acts">${main}<button type="button" class="try" data-test="${id}">Test</button></div></li>`;
   }).join('');
   $$('#shop-list canvas').forEach((cv) => paintPower(cv, cv.dataset.power));
+  $('#dots').innerHTML = cards().map(() => '<i></i>').join('');
+  goTo(keep, 'instant');
+  focusCards();
 }
 
 function powerBar() {
@@ -194,12 +231,24 @@ document.addEventListener('click', (e) => {
 function press(b) {
   const d = b.dataset;
   if (d.go) show(d.go);
+  if (b.id === 'news-open') showNews(true);
+  if (b.id === 'news-close') $('#news').hidden = true;
+  if (b.id === 'copy-code') {
+    const code = acct.backupCode();
+    $('#code').value = code;
+    navigator.clipboard?.writeText(code).then(() => toast('Backup code copied'), () => toast('Select the code and copy it'));
+  }
+  if (b.id === 'restore') {
+    if (acct.restore($('#code').value)) { toast('Progress restored'); $('#code').value = ''; render(); }
+    else toast("That code didn't work");
+  }
+  if (b.id === 'signout') acct.signOut().then(openAuth, (err) => toast(err.message));
   if (d.act === 'play') play();
   if (d.act === 'done') quit('shop');
   if (d.use) { game.use(d.use); hud(); }
   if (d.test) play(d.test);
   if (d.buy && store.buy(d.buy)) { sfx.level(); toast(`${POWERS[d.buy].name} unlocked`); play(d.buy); }
-  if (d.up && store.upgrade(d.up)) { sfx.power(); const y = $('#shop-list').scrollTop; render(); $('#shop-list').scrollTop = y; }
+  if (d.up && store.upgrade(d.up)) { sfx.power(); render(); }
   if (d.act === 'pause') pause();
   if (d.act === 'resume') { $('#pause-menu').hidden = true; game.pause(false); }
   if (d.act === 'quit') quit();
@@ -216,7 +265,60 @@ $('#sound').addEventListener('input', (e) => { store.set({ sound: +e.target.valu
 $('#sound').addEventListener('change', () => { unlock(); sfx.catch(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
+/* ---------- what's new ---------- */
+function showNews(all) {
+  $('#news-title').textContent = all ? 'CHANGE LOG' : "WHAT'S NEW";
+  $('#news-list').innerHTML = (all ? LOG : LOG.slice(0, 1)).map(([v, items]) => `<h3>${v}</h3><ul>${items.map((t) => `<li>${t}</li>`).join('')}</ul>`).join('');
+  $('#news').hidden = false;
+}
+function newsIfUpdated() {
+  const s = store.get();
+  if (s.seen === VERSION) return;
+  if (s.seen || store.returning) showNews(false);
+  store.set({ seen: VERSION });
+}
+
+/* ---------- account ---------- */
+let mode = 'up';
+function authMode(next) {
+  mode = next;
+  const a = acct.account();
+  $('#auth-title').textContent = mode === 'up' ? 'CREATE ACCOUNT' : 'SIGN IN';
+  $('#auth-go').textContent = mode === 'up' ? 'Create account' : 'Sign in';
+  $('#auth-swap').textContent = mode === 'up' ? 'I already have one' : 'Make a new account';
+  // Without cloud saving a phone holds one account, so there is nothing to swap to.
+  $('#auth-swap').hidden = !acct.CLOUD && !!a;
+  $('#auth-note').textContent = acct.CLOUD ? "Your progress is saved online. There's no password reset, so write it down."
+    : "Saved on this phone only for now. There's no password reset, so write it down.";
+  $('#auth-error').textContent = '';
+  $('#handle').value = a?.handle || '';
+  $('#password').autocomplete = mode === 'up' ? 'new-password' : 'current-password';
+}
+function openAuth() {
+  const a = acct.account();
+  $$('.screen').forEach((el) => { el.hidden = true; });
+  $('#auth').hidden = false;
+  authMode(a && (!acct.CLOUD || a.cloud) ? 'in' : 'up');
+}
+$('#auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  unlock();
+  const handle = $('#handle').value.trim().replace(/^@/, '').toLowerCase(), password = $('#password').value;
+  const bad = acct.check(handle, password);
+  if (bad) { $('#auth-error').textContent = bad; return; }
+  $('#auth-go').disabled = true;
+  try {
+    await (mode === 'up' ? acct.signUp(handle, password) : acct.signIn(handle, password));
+    $('#password').value = '';
+    show('home'); toast(`Hi @${handle}`); newsIfUpdated();
+  } catch (err) { $('#auth-error').textContent = err.message; }
+  $('#auth-go').disabled = false;
+});
+$('#auth-swap').addEventListener('click', () => authMode(mode === 'up' ? 'in' : 'up'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) acct.push(true); });
+
 setupTapHaptics();
 document.fonts.ready.then(render);
-show('home');
+if (acct.signedIn()) { show('home'); newsIfUpdated(); acct.sync().then((changed) => { if (changed && screen !== 'game') render(); }); }
+else openAuth();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');

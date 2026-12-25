@@ -12,3 +12,8 @@ Progress is saved on your phone.
 
 ## Put it online
 Repo Settings > Pages > Deploy from a branch > `main` / `/ (root)`. Then open the link in Safari > Share > Add to Home Screen.
+
+## Accounts
+Handle + password. Saved on the phone until cloud saving is set up (see SETUP.md). Settings has a backup code.
+
+Change log: `js/changelog.js`.
