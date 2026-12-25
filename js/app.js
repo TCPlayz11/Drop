@@ -2,7 +2,7 @@ import { THEMES, themeById, drawItem, drawBucket, heartPath } from './themes.js'
 import * as store from './store.js';
 import * as game from './game.js';
 import { POWERS, icon } from './powers.js';
-import { sfx, haptic, unlock } from './fx.js';
+import { sfx, haptic, unlock, setupTapHaptics } from './fx.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -26,6 +26,7 @@ function show(name) {
 
 function render() {
   const s = store.get(), info = store.levelInfo(), t = themeById(s.theme);
+  document.body.classList.toggle('nohaptics', !s.haptics);
   document.documentElement.style.setProperty('--theme-top', t.top);
   document.documentElement.style.setProperty('--theme-bottom', t.bottom);
   $('meta[name="theme-color"]').content = t.top;
@@ -88,9 +89,12 @@ function renderShop() {
     const main = !got ? `<button type="button" class="buy" data-buy="${id}" ${s.coins < p.price ? 'disabled' : ''}>Unlock · ${p.price}<i class="coin"></i></button>`
       : up === null ? `<button type="button" class="buy" disabled>Max ${store.cap(id)}</button>`
       : `<button type="button" class="buy" data-up="${id}" ${s.coins < up ? 'disabled' : ''}>Hold ${store.cap(id) + 1} · ${up}<i class="coin"></i></button>`;
-    return `<li class="item"><canvas data-power="${id}" data-w="52" data-h="52"></canvas>
-      <div class="about"><b>${p.name}</b><p>${p.info}</p><small>${got ? `You have ${store.count(id)}/${store.cap(id)}` : 'Locked'}</small></div>
-      <div class="acts"><button type="button" class="try" data-test="${id}">Test</button>${main}</div></li>`;
+    const have = store.count(id), max = store.cap(id);
+    const pips = Array.from({ length: max }, (_, n) => `<i class="${n < have ? 'full' : ''}"></i>`).join('');
+    return `<li class="item ${got ? '' : 'new'}" style="--c:${p.color}"><canvas data-power="${id}" data-w="92" data-h="92"></canvas>
+      <b>${p.name}</b><p>${p.info}</p>
+      ${got ? `<span class="pips" aria-label="You have ${have} of ${max}">${pips}</span>` : '<span class="lock">Locked</span>'}
+      <div class="acts">${main}<button type="button" class="try" data-test="${id}">Test</button></div></li>`;
   }).join('');
   $$('#shop-list canvas').forEach((cv) => paintPower(cv, cv.dataset.power));
 }
@@ -99,7 +103,7 @@ function powerBar() {
   const demo = game.state()?.demo;
   const ids = demo ? [demo] : Object.keys(POWERS).filter(store.owns);
   $('#powers').innerHTML = ids.map((id) => `<button type="button" data-use="${id}" aria-label="${POWERS[id].name}"><canvas data-w="52" data-h="52"></canvas><b></b></button>`).join('');
-  $$('#powers button').forEach((b) => paintPower(b.firstElementChild, b.dataset.use));
+  $$('#powers button').forEach((b) => paintPower(b.querySelector('canvas'), b.dataset.use));
 }
 
 /* ---------- game screens ---------- */
@@ -109,7 +113,7 @@ function hud() {
   $('#score').textContent = g.score;
   $$('#powers button').forEach((b) => {
     const id = b.dataset.use, n = g.demo ? 1 : store.count(id);
-    b.lastElementChild.textContent = n;
+    b.querySelector('b').textContent = n;
     b.classList.toggle('empty', !n || (id === 'heart' && g.lives >= 3));
   });
   $$('#lives canvas').forEach((cv, n) => paint(cv, (c) => {
@@ -180,9 +184,14 @@ game.listen((type, v) => {
 /* ---------- buttons ---------- */
 let armed = null;
 document.addEventListener('click', (e) => {
+  if (e.target.matches('.hap input')) return;   // the echo from the iPhone haptic switch
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   unlock(); sfx.click(); haptic('tap');
+  // Wait a beat so the switch flips (and buzzes) before anything gets redrawn.
+  if (e.target.matches('.hap')) setTimeout(() => press(b), 0); else press(b);
+});
+function press(b) {
   const d = b.dataset;
   if (d.go) show(d.go);
   if (d.act === 'play') play();
@@ -202,11 +211,12 @@ document.addEventListener('click', (e) => {
     if (armed) { clearTimeout(armed); armed = null; store.reset(); b.textContent = 'Delete progress'; toast('Progress deleted'); render(); }
     else { b.textContent = 'Tap again to delete'; armed = setTimeout(() => { armed = null; b.textContent = 'Delete progress'; }, 3000); }
   }
-});
+}
 $('#sound').addEventListener('input', (e) => { store.set({ sound: +e.target.value }); e.target.style.setProperty('--v', e.target.value + '%'); });
 $('#sound').addEventListener('change', () => { unlock(); sfx.catch(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
+setupTapHaptics();
 document.fonts.ready.then(render);
 show('home');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js');

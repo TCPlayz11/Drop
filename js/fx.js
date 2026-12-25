@@ -26,15 +26,33 @@ export const sfx = {
   click: () => tone(500, .05, 0, 'triangle', 700),
 };
 
-let label;
+// Android: the vibration motor. iPhone has no vibrate, and since iOS 26.5 code can't fake it:
+// only a real finger tap on a system switch buzzes. So we slip an invisible switch under the finger.
 export function haptic(kind = 'tap') {
-  if (!get().haptics) return;
-  if (navigator.vibrate) { try { navigator.vibrate({ tap: 10, catch: 18, miss: [40, 60, 40] }[kind] || 10); } catch { /* ignored */ } return; }
-  if (!label) {
-    label = document.createElement('label');
-    label.style.cssText = 'position:fixed;left:-99px;opacity:0;pointer-events:none';
+  if (!get().haptics || !navigator.vibrate) return;
+  try { navigator.vibrate({ tap: 10, catch: 18, miss: [40, 60, 40] }[kind] || 10); } catch { /* ignored */ }
+}
+
+export const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let armed = false;
+export const armTap = (v) => { armed = v; };   // the game asks for a buzz on this tap
+
+export function setupTapHaptics() {
+  if (!isIOS) return;
+  const overlay = (button) => {
+    if (button.querySelector(':scope > .hap')) return;
+    const label = document.createElement('label');
+    label.className = 'hap'; label.setAttribute('aria-hidden', 'true');
     label.innerHTML = '<input type="checkbox" switch tabindex="-1">';
-    document.body.append(label);
-  }
-  label.click();
+    button.append(label);
+  };
+  const all = () => document.querySelectorAll('button').forEach(overlay);
+  all();
+  // Buttons that get redrawn (shop, themes, powers) need a new one.
+  new MutationObserver(all).observe(document.body, { childList: true, subtree: true });
+  // The game area: only let the switch flip when the tap earned a buzz.
+  document.getElementById('tapzone').addEventListener('click', (e) => {
+    if (e.target.tagName !== 'INPUT' && (!armed || !get().haptics)) e.preventDefault();
+    armed = false;
+  });
 }

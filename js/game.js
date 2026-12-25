@@ -2,7 +2,7 @@
 import { drawItem, drawBucket, themeById, INK } from './themes.js';
 import * as store from './store.js';
 import { POWERS, icon } from './powers.js';
-import { sfx, haptic } from './fx.js';
+import { sfx, haptic, armTap } from './fx.js';
 
 const canvas = document.getElementById('stage');
 const c = canvas.getContext('2d');
@@ -169,6 +169,7 @@ function update(dt) {
 const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; };
 
 canvas.addEventListener('pointerdown', (e) => {
+  armTap(false);
   if (!running()) return;
   const p = at(e);
   let best = null, bd = 1e9;
@@ -177,7 +178,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (i.held === null && d < i.r + 28 * k && d < bd) { best = i; bd = d; }
   }
   if (!best) return;
-  if (best.power) { collect(best); return; }
+  if (best.power) { collect(best); armTap(true); return; }
   canvas.setPointerCapture(e.pointerId);
   best.held = e.pointerId; best.dx = best.x - p.x; best.dy = best.y - p.y; best.last = p; best.vx = best.vy = 0;
   sfx.grab(); haptic('tap');

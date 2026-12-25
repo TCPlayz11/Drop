@@ -1,6 +1,6 @@
 // Offline copy. Network first, so updates show up next time you open the app.
 // Only touches caches starting with "drop-" because other apps share this website.
-const CACHE = 'drop-v2';
+const CACHE = 'drop-v3';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/game.js', 'js/themes.js', 'js/store.js', 'js/fx.js', 'js/powers.js',
   'manifest.webmanifest', 'fonts/lilita.woff2', 'fonts/nunito-800.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<canvas id="stage"></canvas>
+<label id="tapzone"><input type="checkbox" switch tabindex="-1" aria-hidden="true"><canvas id="stage"></canvas></label>
 <div id="safe"></div>
 
 <main class="screen" id="home">
@@ -43,7 +43,7 @@
 <main class="screen sub" id="shop" hidden>
   <h2 class="banner">SHOP</h2>
   <div class="top"><p class="hint">Score 20+ in a run to earn coins</p><div class="pill"><i class="coin"></i><span data-coins>0</span></div></div>
-  <ul class="panel" id="shop-list"></ul>
+  <ul id="shop-list"></ul>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
 </main>
 
@@ -59,13 +59,13 @@
     <h3>Sound</h3>
     <input type="range" id="sound" min="0" max="100" aria-label="Sound volume">
     <div class="row"><h3>Vibration</h3><button type="button" class="switch" id="haptics" role="switch" aria-label="Vibration"></button></div>
-    <p class="fine">Some iPhones don't let web apps vibrate.</p>
+    <p class="fine">iPhone buzzes on button and power-up taps only. Apple doesn't let web apps buzz on catches or misses.</p>
     <h3>Bucket side</h3>
     <div class="seg"><button type="button" data-side="left">Top left</button><button type="button" data-side="right">Top right</button></div>
     <h3>How to play</h3>
     <p class="fine">Drag or flick what's falling into your bucket. Tap falling power-ups to save them, then use the side buttons. Miss 3 and it's over.</p>
     <button type="button" class="btn small" id="wipe">Delete progress</button>
-    <p class="fine">Drop V2</p>
+    <p class="fine">Drop V3</p>
   </div>
   <div class="foot"><button type="button" class="btn back" data-go="home">Go Back</button></div>
 </main>
