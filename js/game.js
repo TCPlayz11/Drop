@@ -1,19 +1,13 @@
 // The game and the drifting background share one canvas.
-import { drawItem, drawBucket, themeById, heartPath, INK } from './themes.js';
+import { drawItem, drawBucket, themeById, INK } from './themes.js';
 import * as store from './store.js';
+import { POWERS, icon } from './powers.js';
 import { sfx, haptic } from './fx.js';
 
 const canvas = document.getElementById('stage');
 const c = canvas.getContext('2d');
 const probe = document.getElementById('safe');
-let W = 0, H = 0, safeTop = 0, safeBottom = 0;
-
-export const POWERS = {
-  tramp: { color: '#39e06b', name: 'Trampoline', secs: 8 },
-  slow: { color: '#3db8ff', name: 'Slow-mo', secs: 6 },
-  magnet: { color: '#b56bff', name: 'Magnet', secs: 6 },
-  heart: { color: '#ff5c8a', name: '+1 Life', secs: 0 },
-};
+let W = 0, H = 0, safeTop = 0, safeBottom = 0, k = 1;
 
 export function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 3);
@@ -22,6 +16,9 @@ export function resize() {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   const s = getComputedStyle(probe);
   safeTop = parseFloat(s.paddingTop) || 0; safeBottom = parseFloat(s.paddingBottom) || 0;
+  k = Math.max(1, Math.min(1.7, Math.min(W, H * .6) / 390));   // bigger pieces on iPad
+  document.documentElement.style.setProperty('--k', k);
+  if (g) for (const i of g.items) { i.x = Math.min(i.x, W - i.r); i.r = radius() * (i.power ? .92 : 1); }
 }
 
 let g = null;            // the current run, or null in the menus
@@ -31,15 +28,26 @@ export const running = () => !!g && !g.paused && !g.over;
 export const state = () => g;
 
 const bucket = () => {
-  const w = Math.min(120, W * .29);
-  return { w, x: store.get().side === 'left' ? w / 2 + 14 : W - w / 2 - 14, y: safeTop + 158 };
+  const w = Math.min(120, W * .29) * k * (g && g.effects.big ? 1.7 : 1);
+  return { w, x: store.get().side === 'left' ? w / 2 + 14 : W - w / 2 - 14, y: safeTop + 158 * k };
 };
 const trampY = () => H - safeBottom - 46;
-const radius = () => Math.max(24, Math.min(32, W * .072));
+const radius = () => Math.max(24, Math.min(32, W * .072)) * k;
+// Keep falling things out from under the side buttons.
+const bounds = () => { const col = 76 * k; return store.get().side === 'left' ? [0, W - col] : [col, W]; };
 
-export function start() {
-  g = { score: 0, lives: 3, items: [], pops: [], effects: {}, spawnIn: .5, powerIn: 11, paused: false, over: false, squash: 0, shake: 0, time: 0, startBest: store.get().best };
-  store.set({ games: store.get().games + 1 });
+// `demo` is a superpower id when testing one from the shop: nothing is lost or saved.
+export function start(demo = null) {
+  g = { demo, score: 0, lives: demo === 'heart' ? 2 : 3, items: [], pops: [], effects: {}, spawnIn: .2, powerIn: 9, demoIn: 2.2, paused: false, over: false, squash: 0, shake: 0, time: 0, startBest: store.get().best };
+  if (!demo) store.set({ games: store.get().games + 1 });
+}
+// Ends a real run and pays out coins.
+export function finish() {
+  if (!g || g.demo || g.over) return null;
+  g.over = true; g.items = [];
+  const record = g.score > g.startBest, coins = store.coinsFor(g.score, record);
+  if (coins) store.set({ coins: store.get().coins + coins });
+  return { score: g.score, record, coins };
 }
 export function stop() { g = null; }
 export function pause(v) {
@@ -48,15 +56,17 @@ export function pause(v) {
   g.items.forEach((i) => { i.held = null; });
 }
 
-// Faster and more often the higher the score.
-export const fallSpeed = (score) => Math.min(520, 80 + 220 * (1 - Math.exp(-score / 80)) + score * .3);
-export const spawnGap = (score) => Math.max(.48, .4 + 1.45 * Math.exp(-score / 65));
+// Faster and more often the higher the score. A run starts at the old score-60 pace.
+const HEAD_START = 60;
+export const fallSpeed = (score) => { const n = score + HEAD_START; return Math.min(520, 80 + 220 * (1 - Math.exp(-n / 80)) + n * .3); };
+export const spawnGap = (score) => Math.max(.48, .4 + 1.45 * Math.exp(-(score + HEAD_START) / 65));
 
 function spawn(power) {
-  const r = power ? radius() * .92 : radius(), b = bucket();
+  const r = power ? radius() * .92 : radius(), b = bucket(), [lo, hi] = bounds();
   // Never drop straight into the bucket.
-  const min = store.get().side === 'left' ? b.x + b.w / 2 + r : r + 8;
-  const max = store.get().side === 'left' ? W - r - 8 : b.x - b.w / 2 - r;
+  const left = store.get().side === 'left';
+  const min = left ? b.x + b.w / 2 + r : lo + r + 8;
+  const max = left ? hi - r - 8 : b.x - b.w / 2 - r;
   g.items.push({ x: min + Math.random() * Math.max(1, max - min), y: -r, vx: 0, vy: fallSpeed(g.score) * (H / 800), r, rot: Math.random() * 6, spin: (Math.random() - .5) * 2, held: null, power });
 }
 
@@ -66,23 +76,41 @@ function pop(x, y, text, color) {
 
 function score(i) {
   const b = bucket(), before = store.levelInfo().level, d = store.get();
-  g.score++; g.squash = 1;
-  store.set({ xp: d.xp + 1, caught: d.caught + 1, best: Math.max(d.best, g.score) });
-  pop(b.x, b.y - 8, '+1', '#fff'); sfx.catch(); haptic('catch');
+  const n = g.effects.double ? 2 : 1;
+  g.score += n; g.squash = 1;
+  if (!g.demo) store.set({ xp: d.xp + n, caught: d.caught + 1, best: Math.max(d.best, g.score) });
+  pop(b.x, b.y - 8, '+' + n, n > 1 ? '#ffd429' : '#fff'); sfx.catch(); haptic('catch');
   g.items.splice(g.items.indexOf(i), 1);
   const after = store.levelInfo().level;
   if (after > before) { sfx.level(); onEvent('level', after); }
   onEvent('hud');
 }
 
-function activate(i) {
-  const p = POWERS[i.power];
-  if (i.power === 'heart') g.lives = Math.min(3, g.lives + 1);
-  else g.effects[i.power] = p.secs;
-  pop(i.x, i.y, p.name, p.color); sfx.power(); haptic('catch');
-  store.set({ powerups: store.get().powerups + 1 });
+// Tapping a falling power-up puts it in your inventory.
+function collect(i) {
+  const p = POWERS[i.power], full = store.count(i.power) >= store.cap(i.power);
+  if (!g.demo) store.addPower(i.power);
+  pop(i.x, i.y, full ? 'Full!' : p.name, p.color); sfx.grab(); haptic('catch');
   g.items.splice(g.items.indexOf(i), 1);
   onEvent('hud');
+}
+
+// The side buttons call this.
+export function use(id) {
+  if (!running()) return false;
+  if (id === 'heart' && g.lives >= 3) return false;
+  if (!g.demo) {
+    if (!store.count(id)) return false;
+    store.addPower(id, -1);
+    store.set({ powerups: store.get().powerups + 1 });
+  }
+  const p = POWERS[id], b = bucket();
+  if (id === 'heart') g.lives++;
+  else if (id === 'blast') [...g.items].filter((i) => !i.power).forEach(score);
+  else g.effects[id] = p.secs;
+  pop(W / 2, H * .42, p.name + '!', p.color); sfx.power(); haptic('catch');
+  onEvent('hud');
+  return true;
 }
 
 const inMouth = (i, b) => Math.abs(i.x - b.x) < b.w / 2 + i.r * .25 && i.y > b.y - i.r - 10 && i.y < b.y + b.w * .45;
@@ -95,16 +123,20 @@ function update(dt) {
   g.spawnIn -= dt * slow;
   if (g.spawnIn <= 0) { spawn(); g.spawnIn = spawnGap(g.score) * (.8 + Math.random() * .4); }
   g.powerIn -= dt;
-  if (g.powerIn <= 0) {
-    const kinds = ['tramp', 'tramp', 'slow', 'magnet'];
-    if (g.lives < 3) kinds.push('heart');
-    spawn(kinds[Math.random() * kinds.length | 0]);
-    g.powerIn = 10 + Math.random() * 7;
+  if (!g.demo && g.powerIn <= 0) {
+    const mine = store.get().owned, open = mine.filter((id) => store.count(id) < store.cap(id));
+    const from = open.length ? open : mine;
+    spawn(from[Math.random() * from.length | 0]);
+    g.powerIn = 9 + Math.random() * 7;
+  }
+  if (g.demo) {
+    g.demoIn -= dt;
+    if (g.demoIn <= 0) { use(g.demo); g.demoIn = (POWERS[g.demo].secs || 3) + 2.5; if (g.demo === 'heart') setTimeout(() => { if (g && g.demo === 'heart') { g.lives = 2; onEvent('hud'); } }, 2500); }
   }
 
   for (const i of [...g.items]) {
     if (g.over) break;
-    if (i.held !== null) { if (!i.power && inMouth(i, b)) score(i); continue; }
+    if (i.held !== null) { if (inMouth(i, b)) score(i); continue; }
     i.rot += i.spin * dt * slow;
     if (g.effects.magnet && !i.power && i.y > 0) {
       const dx = b.x - i.x, dy = b.y - i.y, d = Math.hypot(dx, dy) || 1;
@@ -115,8 +147,9 @@ function update(dt) {
       i.vx *= Math.exp(-dt * 1.6);
       i.x += i.vx * dt * slow; i.y += i.vy * dt * slow;
     }
-    if (i.x < i.r) { i.x = i.r; i.vx = Math.abs(i.vx); }
-    if (i.x > W - i.r) { i.x = W - i.r; i.vx = -Math.abs(i.vx); }
+    const [lo, hi] = bounds();
+    if (i.x < lo + i.r) { i.x = lo + i.r; i.vx = Math.abs(i.vx); }
+    if (i.x > hi - i.r) { i.x = hi - i.r; i.vx = -Math.abs(i.vx); }
     if (!i.power && inMouth(i, b) && (i.vy > 0 || g.effects.magnet)) { score(i); continue; }
     if (g.effects.tramp && i.vy > 0 && i.y + i.r >= trampY()) {
       i.y = trampY() - i.r; i.vy = -H * (.7 + Math.random() * .2); i.vx = (Math.random() - .5) * 120;
@@ -124,8 +157,10 @@ function update(dt) {
     } else if (i.y - i.r > H) {
       g.items.splice(g.items.indexOf(i), 1);
       if (i.power) continue;
-      g.lives--; g.shake = 1; sfx.miss(); haptic('miss'); onEvent('hud');
-      if (g.lives <= 0) { g.over = true; g.items = []; sfx.over(); onEvent('over', { score: g.score, record: g.score > g.startBest }); }
+      g.shake = 1; sfx.miss(); haptic('miss');
+      if (g.demo) continue;
+      g.lives--; onEvent('hud');
+      if (g.lives <= 0) { const result = finish(); sfx.over(); onEvent('over', result); }
     }
   }
 }
@@ -139,10 +174,10 @@ canvas.addEventListener('pointerdown', (e) => {
   let best = null, bd = 1e9;
   for (const i of g.items) {
     const d = Math.hypot(i.x - p.x, i.y - p.y);
-    if (i.held === null && d < i.r + 28 && d < bd) { best = i; bd = d; }
+    if (i.held === null && d < i.r + 28 * k && d < bd) { best = i; bd = d; }
   }
   if (!best) return;
-  if (best.power) { activate(best); return; }
+  if (best.power) { collect(best); return; }
   canvas.setPointerCapture(e.pointerId);
   best.held = e.pointerId; best.dx = best.x - p.x; best.dy = best.y - p.y; best.last = p; best.vx = best.vy = 0;
   sfx.grab(); haptic('tap');
@@ -191,12 +226,7 @@ function badge(i) {
   const pulse = 1 + Math.sin(g.time * 8) * .08; c.scale(pulse, pulse);
   c.beginPath(); c.arc(0, 0, r + 9, 0, 6.29); c.fillStyle = p.color + '55'; c.fill();
   c.beginPath(); c.arc(0, 0, r, 0, 6.29); c.fillStyle = p.color; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
-  c.strokeStyle = '#fff'; c.fillStyle = '#fff'; c.lineWidth = r * .17; c.lineCap = 'round'; c.lineJoin = 'round';
-  c.beginPath();
-  if (i.power === 'tramp') { c.moveTo(-r * .55, r * .3); c.lineTo(r * .55, r * .3); c.moveTo(-r * .4, r * .3); c.lineTo(-r * .5, r * .55); c.moveTo(r * .4, r * .3); c.lineTo(r * .5, r * .55); c.moveTo(0, r * .05); c.lineTo(0, -r * .55); c.moveTo(-r * .25, -r * .3); c.lineTo(0, -r * .55); c.lineTo(r * .25, -r * .3); c.stroke(); }
-  else if (i.power === 'slow') { c.arc(0, 0, r * .55, 0, 6.29); c.moveTo(0, -r * .32); c.lineTo(0, 0); c.lineTo(r * .25, r * .12); c.stroke(); }
-  else if (i.power === 'magnet') { c.lineWidth = r * .28; c.lineCap = 'butt'; c.moveTo(-r * .35, -r * .5); c.lineTo(-r * .35, 0); c.arc(0, 0, r * .35, Math.PI, 0, true); c.lineTo(r * .35, -r * .5); c.stroke(); c.strokeStyle = INK; c.lineWidth = r * .1; c.beginPath(); for (const x of [-r * .35, r * .35]) { c.moveTo(x - r * .14, -r * .26); c.lineTo(x + r * .14, -r * .26); } c.stroke(); }
-  else { heartPath(c, r * .55); c.fill(); }
+  icon(c, i.power, r);
   c.restore();
 }
 
@@ -235,7 +265,7 @@ function frame(now) {
       c.globalAlpha = 1 - p.t / .8;
       c.fillStyle = p.color;
       for (const [a, v] of p.bits) { c.beginPath(); c.arc(p.x + Math.cos(a) * v * p.t, p.y + Math.sin(a) * v * p.t, 4, 0, 6.29); c.fill(); }
-      c.font = '30px Lilita'; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = INK; c.lineJoin = 'round';
+      c.font = `${30 * k}px Lilita`; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = INK; c.lineJoin = 'round';
       const x = Math.max(70, Math.min(W - 70, p.x)), y = p.y - 30 - p.t * 50;
       c.strokeText(p.text, x, y); c.fillText(p.text, x, y);
       c.globalAlpha = 1;

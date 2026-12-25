@@ -2,7 +2,9 @@
 
 Catch what's falling: drag it into your bucket before it hits the bottom. 3 lives, it gets faster as you go.
 
-- **Power-ups** (tap them): green trampoline, blue slow-mo, purple magnet, pink extra life.
+- **Superpowers:** tap falling ones to save them, use them with the side buttons. Hold 3 of each (upgradable to 6).
+- **Coins:** score 20+ in a run. Spend them in the Shop on bigger inventory and new superpowers. Test any superpower first.
+- Works on iPhone and iPad.
 - **25 themes**, unlocked by leveling up. Looks only.
 - **Prestige** at level 25 (for now: gold bucket with a star, level restarts, themes stay).
 

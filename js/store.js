@@ -1,7 +1,9 @@
 // Everything is saved on this phone only. Keys start with "drop-" so nothing else on the site touches them.
 const KEY = 'drop-save-v1';
+import { POWERS, START_CAP, TOP_CAP, UPGRADE_PRICES } from './powers.js';
 export const MAX_LEVEL = 25;
-const fresh = () => ({ xp: 0, best: 0, caught: 0, games: 0, powerups: 0, prestige: 0, theme: 'snowflake', sound: 70, haptics: true, side: 'left' });
+const fresh = () => ({ xp: 0, best: 0, caught: 0, games: 0, powerups: 0, prestige: 0, theme: 'snowflake', sound: 70, haptics: true, side: 'left', coins: 0,
+  owned: ['tramp', 'slow', 'magnet', 'heart'], inv: { tramp: 1, slow: 1, magnet: 1, heart: 1 }, cap: {} });
 
 let data = fresh();
 try { data = { ...data, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode */ }
@@ -25,3 +27,24 @@ export function prestige() {
   set({ prestige: data.prestige + 1, xp: 0 });
   return true;
 }
+
+export const owns = (id) => data.owned.includes(id);
+export const count = (id) => data.inv[id] || 0;
+export const cap = (id) => data.cap[id] || START_CAP;
+export function addPower(id, n = 1) { set({ inv: { ...data.inv, [id]: Math.max(0, Math.min(cap(id), count(id) + n)) } }); }
+export const upgradePrice = (id) => (cap(id) < TOP_CAP ? UPGRADE_PRICES[cap(id) - START_CAP] : null);
+export function upgrade(id) {
+  const price = upgradePrice(id);
+  if (price === null || !owns(id) || data.coins < price) return false;
+  set({ coins: data.coins - price, cap: { ...data.cap, [id]: cap(id) + 1 } });
+  return true;
+}
+export function buy(id) {
+  const { price } = POWERS[id];
+  if (owns(id) || data.coins < price) return false;
+  set({ coins: data.coins - price, owned: [...data.owned, id], inv: { ...data.inv, [id]: 1 } });
+  return true;
+}
+// Coins only come from good runs: 20 points or more.
+export const COIN_MIN = 20;
+export const coinsFor = (score, record) => (score < COIN_MIN ? 0 : Math.floor(score / 2) + (record ? 10 : 0));

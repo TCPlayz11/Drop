@@ -1,6 +1,7 @@
 import { THEMES, themeById, drawItem, drawBucket, heartPath } from './themes.js';
 import * as store from './store.js';
 import * as game from './game.js';
+import { POWERS, icon } from './powers.js';
 import { sfx, haptic, unlock } from './fx.js';
 
 const $ = (s) => document.querySelector(s);
@@ -32,7 +33,7 @@ function render() {
   $$('[data-level-num]').forEach((e) => { e.textContent = info.level; });
   $('#xp-fill').style.width = `${info.pct * 100}%`;
   $('#xp-text').textContent = info.need ? `${info.into}/${info.need}` : 'MAX';
-  $('#best').textContent = s.best;
+  $$('[data-coins]').forEach((e) => { e.textContent = s.coins; });
   $('#stars').textContent = s.prestige ? '★' + s.prestige : '';
 
   paint($('#play-art'), (c) => { drawItem(c, t.id, 40, 80, 27, -.3); drawItem(c, t.id, 88, 40, 19, .4); drawItem(c, t.id, 112, 98, 13, 1); });
@@ -41,6 +42,7 @@ function render() {
   paint($('#home-bucket'), (c, w) => { drawItem(c, t.id, w / 2 + 6, 24, 18, -.4); drawBucket(c, w / 2, 72, 124, t.id, s.prestige); });
 
   if (screen === 'themes') renderThemes();
+  if (screen === 'shop') renderShop();
   if (screen === 'stats') {
     const rows = [['Best score', s.best], ['Total caught', s.caught], ['Games played', s.games], ['Power-ups used', s.powerups], ['Level', info.level], ['Prestige', s.prestige], ['Themes unlocked', `${store.unlockedLevel()}/${THEMES.length}`]];
     $('#stat-list').innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><b>${v}</b></li>`).join('');
@@ -71,11 +73,45 @@ function renderThemes() {
   p.textContent = p.disabled ? `Prestige at level ${store.MAX_LEVEL}` : 'Prestige!';
 }
 
+function paintPower(canvas, id) {
+  paint(canvas, (c, w) => {
+    c.translate(w / 2, w / 2);
+    c.beginPath(); c.arc(0, 0, w / 2 - 3, 0, 6.29); c.fillStyle = POWERS[id].color; c.fill(); c.lineWidth = 4; c.strokeStyle = '#15132b'; c.stroke();
+    icon(c, id, w / 2 - 4);
+  });
+}
+
+function renderShop() {
+  const s = store.get();
+  $('#shop-list').innerHTML = Object.entries(POWERS).map(([id, p]) => {
+    const got = store.owns(id), up = store.upgradePrice(id);
+    const main = !got ? `<button type="button" class="buy" data-buy="${id}" ${s.coins < p.price ? 'disabled' : ''}>Unlock · ${p.price}<i class="coin"></i></button>`
+      : up === null ? `<button type="button" class="buy" disabled>Max ${store.cap(id)}</button>`
+      : `<button type="button" class="buy" data-up="${id}" ${s.coins < up ? 'disabled' : ''}>Hold ${store.cap(id) + 1} · ${up}<i class="coin"></i></button>`;
+    return `<li class="item"><canvas data-power="${id}" data-w="52" data-h="52"></canvas>
+      <div class="about"><b>${p.name}</b><p>${p.info}</p><small>${got ? `You have ${store.count(id)}/${store.cap(id)}` : 'Locked'}</small></div>
+      <div class="acts"><button type="button" class="try" data-test="${id}">Test</button>${main}</div></li>`;
+  }).join('');
+  $$('#shop-list canvas').forEach((cv) => paintPower(cv, cv.dataset.power));
+}
+
+function powerBar() {
+  const demo = game.state()?.demo;
+  const ids = demo ? [demo] : Object.keys(POWERS).filter(store.owns);
+  $('#powers').innerHTML = ids.map((id) => `<button type="button" data-use="${id}" aria-label="${POWERS[id].name}"><canvas data-w="52" data-h="52"></canvas><b></b></button>`).join('');
+  $$('#powers button').forEach((b) => paintPower(b.firstElementChild, b.dataset.use));
+}
+
 /* ---------- game screens ---------- */
 function hud() {
   const g = game.state();
   if (!g) return;
   $('#score').textContent = g.score;
+  $$('#powers button').forEach((b) => {
+    const id = b.dataset.use, n = g.demo ? 1 : store.count(id);
+    b.lastElementChild.textContent = n;
+    b.classList.toggle('empty', !n || (id === 'heart' && g.lives >= 3));
+  });
   $$('#lives canvas').forEach((cv, n) => paint(cv, (c) => {
     c.translate(15, 15); heartPath(c, 11);
     c.fillStyle = n < g.lives ? '#ff3b6b' : 'rgba(21,19,43,.35)'; c.fill();
@@ -85,7 +121,7 @@ function hud() {
 
 let chips = '';
 function effects(active) {
-  const html = Object.entries(active).map(([k, v]) => `<span class="chip" style="background:${game.POWERS[k].color}">${game.POWERS[k].name} ${Math.ceil(v)}</span>`).join('');
+  const html = Object.entries(active).map(([k, v]) => `<span class="chip" style="background:${POWERS[k].color}">${POWERS[k].name} ${Math.ceil(v)}</span>`).join('');
   if (html !== chips) $('#effects').innerHTML = chips = html;
 }
 
@@ -97,22 +133,28 @@ function toast(text) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
 }
 
-function play() {
+function play(demo = null) {
   unlock();
-  game.start();
+  game.start(demo);
   $$('.screen').forEach((el) => { el.hidden = true; });
   screen = 'game';
   $('#hud').hidden = false; $('#pause-menu').hidden = true; $('#over').hidden = true;
   $('#hud').dataset.side = store.get().side;
+  $('#demo').hidden = !demo;
+  $('.pause').hidden = !!demo;
+  if (demo) { $('#demo-name').textContent = 'Testing: ' + POWERS[demo].name; $('#demo-info').textContent = POWERS[demo].info; }
+  powerBar();
   hud();
 }
-function quit() {
+function quit(to = 'home') {
+  const result = game.finish();
+  if (result?.coins) toast(`+${result.coins} coins`);
   game.stop();
   $('#hud').hidden = true; $('#pause-menu').hidden = true; $('#over').hidden = true;
-  show('home');
+  show(to);
 }
 function pause() {
-  if (!game.running()) return;
+  if (!game.running() || game.state().demo) return;
   game.pause(true);
   $('#pause-menu').hidden = false;
 }
@@ -127,6 +169,7 @@ game.listen((type, v) => {
   if (type === 'over') {
     const info = store.levelInfo();
     $('#final').textContent = v.score;
+    $('#earned').textContent = v.coins ? `+${v.coins} coins` : `Score ${store.COIN_MIN}+ to earn coins`;
     $('#record').hidden = !v.record;
     $('#over-level').textContent = info.need ? `Level ${info.level} · ${info.need - info.into} to level ${info.level + 1}` : 'Level 25 · ready to prestige';
     $('#over-fill').style.width = `${info.pct * 100}%`;
@@ -143,6 +186,11 @@ document.addEventListener('click', (e) => {
   const d = b.dataset;
   if (d.go) show(d.go);
   if (d.act === 'play') play();
+  if (d.act === 'done') quit('shop');
+  if (d.use) { game.use(d.use); hud(); }
+  if (d.test) play(d.test);
+  if (d.buy && store.buy(d.buy)) { sfx.level(); toast(`${POWERS[d.buy].name} unlocked`); play(d.buy); }
+  if (d.up && store.upgrade(d.up)) { sfx.power(); const y = $('#shop-list').scrollTop; render(); $('#shop-list').scrollTop = y; }
   if (d.act === 'pause') pause();
   if (d.act === 'resume') { $('#pause-menu').hidden = true; game.pause(false); }
   if (d.act === 'quit') quit();
