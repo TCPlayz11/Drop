@@ -49,6 +49,7 @@ function render() {
   if (screen === 'settings') {
     const a = acct.account();
     $('#who').textContent = a ? '@' + a.handle : '';
+    $('#notice').hidden = acct.CLOUD;   // goes away once online accounts are on
     $('#where').textContent = acct.CLOUD ? 'Saved online.' : 'Saved on this phone only. Cloud saving is not set up yet, so keep a backup code somewhere safe.';
   }
   if (screen === 'stats') {
@@ -233,7 +234,7 @@ function press(b) {
   if (d.go) show(d.go);
   if (b.id === 'news-open') showNews(true);
   if (b.id === 'news-close') $('#news').hidden = true;
-  if (b.id === 'copy-code') {
+  if (b.id === 'copy-code' || b.id === 'copy-banner') {
     const code = acct.backupCode();
     $('#code').value = code;
     navigator.clipboard?.writeText(code).then(() => toast('Backup code copied'), () => toast('Select the code and copy it'));

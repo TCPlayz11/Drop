@@ -143,6 +143,10 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px;
 .tower .node { box-shadow: 0 3px 0 var(--ink); }
 
 /* account and what's new */
+.notice { flex-shrink: 0; background: #ffd429; border: 5px solid var(--ink); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); padding: 12px 14px; }
+.notice b { font: 22px Lilita; }
+.notice p { font-size: 13px; line-height: 1.35; }
+.notice .btn.small { margin-top: 8px; }
 #auth { justify-content: center; }
 #auth .box { margin: 0 auto; flex-shrink: 0; }
 #auth h3 { margin: 0; font-size: 24px; }
